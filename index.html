@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vokabelschlange: Englisch - Deutsch</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #1a202c; /* Tailwind gray-900 */
+            color: #e2e8f0; /* Tailwind gray-200 */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none; /* Mencegah scrolling saat main di HP */
+            overflow: hidden;
+        }
+        #game-container {
+            display: none;
+        }
+        canvas {
+            background-color: #2d3748; /* Tailwind gray-800 */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+            border-radius: 8px;
+            image-rendering: pixelated;
+        }
+        .btn-theme {
+            transition: transform 0.2s, background-color 0.2s;
+        }
+        .btn-theme:hover {
+            transform: scale(1.05);
+        }
+        .control-btn {
+            background-color: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+            user-select: none;
+        }
+        .control-btn:active {
+            background-color: rgba(255, 255, 255, 0.3);
+        }
+        /* Mobile Controls Layout */
+        #d-pad {
+            display: grid;
+            grid-template-columns: repeat(3, 60px);
+            grid-template-rows: repeat(3, 60px);
+            gap: 10px;
+            justify-content: center;
+            margin-top: 15px;
+        }
+        @media (min-width: 768px) {
+            #d-pad {
+                display: none; /* Sembunyikan D-pad di layar besar (Desktop) */
+            }
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden">
+
+    <!-- MENU AWAL -->
+    <div id="menu" class="flex-1 flex flex-col items-center justify-center p-6 space-y-8">
+        <div class="text-center">
+            <h1 class="text-5xl font-bold text-green-400 mb-2"><i class="fa-solid fa-snake"></i> Vokabelschlange</h1>
+            <p class="text-lg text-gray-400">Deutsch lernen mit dem Schlangenspiel!</p>
+        </div>
+
+        <div class="bg-gray-800 p-6 rounded-xl shadow-lg w-full max-w-2xl">
+            <h2 class="text-2xl font-semibold mb-4 text-center border-b border-gray-700 pb-2">Wähle ein Vokabelthema</h2>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-4" id="theme-buttons">
+                <!-- Tombol tema akan di-generate via JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <!-- AREA PERMAINAN -->
+    <div id="game-container" class="flex-1 flex-col items-center justify-start p-4 h-full w-full max-w-3xl mx-auto">
+        <!-- HUD -->
+        <div class="flex justify-between items-center w-full mb-3 bg-gray-800 p-3 rounded-lg shadow">
+            <div>
+                <p class="text-xs text-gray-400 uppercase tracking-wide">Englisch</p>
+                <p class="text-2xl font-bold text-yellow-300" id="target-word">APPLE</p>
+            </div>
+            <div class="text-right">
+                <p class="text-xs text-gray-400 uppercase tracking-wide">Punkte</p>
+                <p class="text-2xl font-bold text-white" id="score">0</p>
+            </div>
+        </div>
+        <p class="text-sm text-center text-green-300 mb-2 font-medium">Friss die richtige deutsche Übersetzung!</p>
+
+        <!-- Canvas Game -->
+        <div class="flex justify-center w-full">
+            <canvas id="gameCanvas" width="600" height="600" class="w-full max-w-[500px] h-auto"></canvas>
+        </div>
+
+        <!-- Mobile Controls -->
+        <div id="d-pad">
+            <div></div>
+            <div class="control-btn" id="btn-up"><i class="fa-solid fa-arrow-up"></i></div>
+            <div></div>
+            <div class="control-btn" id="btn-left"><i class="fa-solid fa-arrow-left"></i></div>
+            <div class="control-btn" id="btn-down"><i class="fa-solid fa-arrow-down"></i></div>
+            <div class="control-btn" id="btn-right"><i class="fa-solid fa-arrow-right"></i></div>
+        </div>
+    </div>
+
+    <!-- MODAL GAME OVER -->
+    <div id="game-over-modal" class="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-gray-800 p-8 rounded-2xl shadow-2xl text-center max-w-sm w-full">
+            <h2 class="text-4xl font-bold text-red-500 mb-4">SPIEL VORBEI</h2>
+            <p id="game-over-reason" class="text-lg text-gray-300 mb-4"></p>
+            <div class="bg-gray-900 p-4 rounded-lg mb-6">
+                <p class="text-sm text-gray-400">Deine Endpunktzahl</p>
+                <p class="text-4xl font-bold text-yellow-400" id="final-score">0</p>
+            </div>
+            <button onclick="backToMenu()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-4 rounded-lg transition">
+                Zurück zum Hauptmenü
+            </button>
+        </div>
+    </div>
+
+<script>
+    // --- DATABASE KOSA KATA (INGGRIS -> JERMAN) ---
+    const vocabularyDB = {
+        "Körperteile (Tubuh)": [
+            { en: "Head", de: "Kopf" }, { en: "Hand", de: "Hand" },
+            { en: "Leg", de: "Bein" }, { en: "Eye", de: "Auge" },
+            { en: "Mouth", de: "Mund" }, { en: "Nose", de: "Nase" },
+            { en: "Ear", de: "Ohr" }, { en: "Foot", de: "Fuß" },
+            { en: "Hair", de: "Haar" }, { en: "Arm", de: "Arm" }
+        ],
+        "Gegenstände (Benda)": [
+            { en: "Table", de: "Tisch" }, { en: "Chair", de: "Stuhl" },
+            { en: "Book", de: "Buch" }, { en: "Pen", de: "Stift" },
+            { en: "Bag", de: "Tasche" }, { en: "Phone", de: "Handy" },
+            { en: "Car", de: "Auto" }, { en: "Door", de: "Tür" },
+            { en: "Window", de: "Fenster" }, { en: "Key", de: "Schlüssel" }
+        ],
+        "Kleidung (Pakaian)": [
+            { en: "Shirt", de: "Hemd" }, { en: "Pants", de: "Hose" },
+            { en: "Shoe", de: "Schuh" }, { en: "Jacket", de: "Jacke" },
+            { en: "Hat", de: "Hut" }, { en: "Skirt", de: "Rock" },
+            { en: "Dress", de: "Kleid" }, { en: "Socks", de: "Socken" }
+        ],
+        "Wohnung (Rumah)": [
+            { en: "House", de: "Haus" }, { en: "Room", de: "Zimmer" },
+            { en: "Kitchen", de: "Küche" }, { en: "Bathroom", de: "Bad" },
+            { en: "Bed", de: "Bett" }, { en: "Balcony", de: "Balkon" },
+            { en: "Garden", de: "Garten" }, { en: "Sofa", de: "Sofa" }
+        ],
+        "Fächer (Pelajaran)": [
+            { en: "Math", de: "Mathe" }, { en: "Science", de: "Wissenschaft" },
+            { en: "History", de: "Geschichte" }, { en: "Art", de: "Kunst" },
+            { en: "Music", de: "Musik" }, { en: "English", de: "Englisch" },
+            { en: "Sports", de: "Sport" }, { en: "Geography", de: "Erdkunde" }
+        ],
+        "Essen und Trinken": [
+            { en: "Apple", de: "Apfel" }, { en: "Water", de: "Wasser" },
+            { en: "Bread", de: "Brot" }, { en: "Milk", de: "Milch" },
+            { en: "Meat", de: "Fleisch" }, { en: "Fish", de: "Fisch" },
+            { en: "Cheese", de: "Käse" }, { en: "Coffee", de: "Kaffee" }
+        ],
+        "Berufe (Pekerjaan)": [
+            { en: "Teacher", de: "Lehrer" }, { en: "Doctor", de: "Arzt" },
+            { en: "Police", de: "Polizist" }, { en: "Baker", de: "Bäcker" },
+            { en: "Farmer", de: "Bauer" }, { en: "Chef", de: "Koch" },
+            { en: "Driver", de: "Fahrer" }, { en: "Singer", de: "Sänger" }
+        ]
+    };
+
+    // --- VARIABEL PERMAINAN ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    const tileCount = 15;
+    const tileSize = canvas.width / tileCount; // 600 / 15 = 40px
+
+    let activeTheme = [];
+    let currentEnglishWord = "";
+    
+    let snake = [];
+    let inputDirection = { x: 0, y: 0 };
+    let lastRenderedDirection = { x: 0, y: 0 };
+    let newSegments = 0;
+    
+    let foods = []; // Array dari objek: {x, y, text, isCorrect, en_word}
+    let score = 0;
+    let gameOver = false;
+    
+    let lastRenderTime = 0;
+    const SNAKE_SPEED = 4; // Berapa langkah per detik (kecepatan dasar yang nyaman)
+
+    // --- INISIALISASI MENU ---
+    function initMenu() {
+        const themeContainer = document.getElementById('theme-buttons');
+        const colors = ['bg-red-600', 'bg-blue-600', 'bg-green-600', 'bg-yellow-600', 'bg-purple-600', 'bg-pink-600', 'bg-teal-600'];
+        let colorIdx = 0;
+
+        for (const theme in vocabularyDB) {
+            const btn = document.createElement('button');
+            btn.className = `${colors[colorIdx % colors.length]} btn-theme text-white font-bold py-3 px-4 rounded-lg shadow`;
+            btn.innerText = theme;
+            btn.onclick = () => startGame(theme);
+            themeContainer.appendChild(btn);
+            colorIdx++;
+        }
+    }
+
+    function startGame(themeName) {
+        activeTheme = [...vocabularyDB[themeName]];
+        
+        // Sembunyikan menu, tampilkan game
+        document.getElementById('menu').style.display = 'none';
+        document.getElementById('game-container').style.display = 'flex';
+        document.getElementById('game-over-modal').classList.add('hidden');
+        
+        // Reset state
+        snake = [
+            { x: Math.floor(tileCount/2), y: Math.floor(tileCount/2) }
+        ];
+        inputDirection = { x: 0, y: 0 };
+        lastRenderedDirection = { x: 0, y: 0 };
+        score = 0;
+        newSegments = 0;
+        gameOver = false;
+        
+        document.getElementById('score').innerText = score;
+        generateLevel();
+        
+        window.requestAnimationFrame(mainLoop);
+    }
+
+    function backToMenu() {
+        document.getElementById('game-over-modal').classList.add('hidden');
+        document.getElementById('game-container').style.display = 'none';
+        document.getElementById('menu').style.display = 'flex';
+    }
+
+    // --- LOGIKA SPAWN KATA ---
+    function generateLevel() {
+        // Pilih 1 kata benar secara acak
+        const correctPair = activeTheme[Math.floor(Math.random() * activeTheme.length)];
+        currentEnglishWord = correctPair.en;
+        document.getElementById('target-word').innerText = currentEnglishWord.toUpperCase();
+
+        // Pilih 2 kata pengecoh (dari tema yang sama)
+        let distractors = activeTheme.filter(p => p.en !== correctPair.en);
+        distractors.sort(() => 0.5 - Math.random()); // Shuffle
+        
+        let wordsToSpawn = [
+            { text: correctPair.de, isCorrect: true, en_word: correctPair.en },
+            { text: distractors[0].de, isCorrect: false, en_word: distractors[0].en },
+            { text: distractors[1].de, isCorrect: false, en_word: distractors[1].en }
+        ];
+
+        // Shuffle urutan spawn
+        wordsToSpawn.sort(() => 0.5 - Math.random());
+
+        foods = [];
+        for (let wordObj of wordsToSpawn) {
+            let pos;
+            let overlapping;
+            // Cari posisi yang kosong
+            do {
+                pos = {
+                    x: Math.floor(Math.random() * (tileCount - 2)) + 1, // Hindari pinggir banget
+                    y: Math.floor(Math.random() * (tileCount - 2)) + 1
+                };
+                
+                // Pastikan tidak nabrak ular
+                overlapping = snake.some(segment => segment.x === pos.x && segment.y === pos.y);
+                // Pastikan tidak nabrak makanan lain
+                if (!overlapping) {
+                    overlapping = foods.some(f => f.x === pos.x && f.y === pos.y);
+                }
+            } while (overlapping);
+
+            foods.push({
+                x: pos.x,
+                y: pos.y,
+                text: wordObj.text,
+                isCorrect: wordObj.isCorrect,
+                en_word: wordObj.en_word
+            });
+        }
+    }
+
+    // --- GAME LOOP ---
+    function mainLoop(currentTime) {
+        if (gameOver) return;
+
+        window.requestAnimationFrame(mainLoop);
+        
+        const secondsSinceLastRender = (currentTime - lastRenderTime) / 1000;
+        if (secondsSinceLastRender < 1 / SNAKE_SPEED) return; // Mengontrol FPS / Kecepatan ular
+        
+        lastRenderTime = currentTime;
+        
+        updateLogic();
+        drawGraphics();
+    }
+
+    function updateLogic() {
+        if (inputDirection.x === 0 && inputDirection.y === 0) return; // Belum bergerak
+
+        lastRenderedDirection = inputDirection;
+
+        // Tambah ekor jika baru makan
+        for (let i = 0; i < newSegments; i++) {
+            snake.push({ ...snake[snake.length - 1] });
+        }
+        newSegments = 0;
+
+        // Majukan badan
+        for (let i = snake.length - 2; i >= 0; i--) {
+            snake[i + 1] = { ...snake[i] };
+        }
+
+        // Majukan kepala
+        snake[0].x += inputDirection.x;
+        snake[0].y += inputDirection.y;
+
+        checkDeath();
+        checkEat();
+    }
+
+    function checkDeath() {
+        const head = snake[0];
+        // Nabrak tembok
+        if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
+            triggerGameOver("Die Schlange ist gegen die Wand geprallt!");
+        }
+        // Nabrak badan sendiri (mulai dari index 1)
+        for (let i = 1; i < snake.length; i++) {
+            if (head.x === snake[i].x && head.y === snake[i].y) {
+                triggerGameOver("Die Schlange hat sich selbst gefressen!");
+            }
+        }
+    }
+
+    function checkEat() {
+        const head = snake[0];
+        
+        const foodIndex = foods.findIndex(f => f.x === head.x && f.y === head.y);
+        
+        if (foodIndex !== -1) {
+            const eatenFood = foods[foodIndex];
+            if (eatenFood.isCorrect) {
+                score += 10;
+                document.getElementById('score').innerText = score;
+                newSegments += 1;
+                generateLevel(); // Generate level baru
+            } else {
+                // Makan yang salah
+                triggerGameOver(`Falsch! '${eatenFood.text}' heißt '${eatenFood.en_word}', nicht '${currentEnglishWord}'.`);
+            }
+        }
+    }
+
+    function triggerGameOver(reasonText) {
+        gameOver = true;
+        document.getElementById('game-over-reason').innerText = reasonText;
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('game-over-modal').classList.remove('hidden');
+    }
+
+    // --- DRAWING ---
+    function drawGraphics() {
+        // Hapus kanvas
+        ctx.fillStyle = '#2d3748';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Gambar Grid (Opsional untuk estetika)
+        ctx.strokeStyle = '#4a5568';
+        ctx.lineWidth = 0.5;
+        for(let i=0; i<=tileCount; i++) {
+            ctx.beginPath();
+            ctx.moveTo(i*tileSize, 0); ctx.lineTo(i*tileSize, canvas.height);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(0, i*tileSize); ctx.lineTo(canvas.width, i*tileSize);
+            ctx.stroke();
+        }
+
+        drawFoods();
+        drawSnake();
+    }
+
+    function drawFoods() {
+        foods.forEach(food => {
+            const px = food.x * tileSize;
+            const py = food.y * tileSize;
+            
+            // Gambar "buah" atau lingkaran pusat makanannya
+            ctx.fillStyle = '#ef4444'; // Red
+            ctx.beginPath();
+            ctx.arc(px + tileSize/2, py + tileSize/2, tileSize/2 - 4, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#7f1d1d';
+            ctx.stroke();
+
+            // Setup Text Label
+            ctx.font = "bold 16px Arial";
+            const textWidth = ctx.measureText(food.text).width;
+            
+            // Gambar Background Pill untuk Text agar mudah dibaca
+            const pillWidth = textWidth + 12;
+            const pillHeight = 24;
+            const pillX = px + tileSize/2 - pillWidth/2;
+            const pillY = py - 15; // Letakkan di atas buah
+
+            ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+            if (ctx.roundRect) {
+                ctx.beginPath();
+                ctx.roundRect(pillX, pillY, pillWidth, pillHeight, 8);
+                ctx.fill();
+            } else {
+                ctx.fillRect(pillX, pillY, pillWidth, pillHeight); // Fallback browser lama
+            }
+
+            // Gambar Text
+            ctx.fillStyle = '#000';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(food.text, px + tileSize/2, pillY + pillHeight/2);
+        });
+    }
+
+    function drawSnake() {
+        snake.forEach((segment, index) => {
+            const px = segment.x * tileSize;
+            const py = segment.y * tileSize;
+            
+            // Kepala ular berwarna hijau terang, badan lebih gelap
+            ctx.fillStyle = index === 0 ? '#4ade80' : '#22c55e';
+            
+            // Membuat bentuk sedikit membulat
+            if (ctx.roundRect) {
+                ctx.beginPath();
+                ctx.roundRect(px + 2, py + 2, tileSize - 4, tileSize - 4, index === 0 ? 8 : 4);
+                ctx.fill();
+            } else {
+                ctx.fillRect(px + 2, py + 2, tileSize - 4, tileSize - 4);
+            }
+
+            // Tambah mata untuk kepala ular
+            if (index === 0) {
+                ctx.fillStyle = 'black';
+                const eyeOffset = 6;
+                const eyeSize = 4;
+                
+                // Menyesuaikan posisi mata berdasarkan arah
+                if (lastRenderedDirection.x === 1) { // Kanan
+                    ctx.fillRect(px + tileSize - 10, py + eyeOffset, eyeSize, eyeSize);
+                    ctx.fillRect(px + tileSize - 10, py + tileSize - eyeOffset - eyeSize, eyeSize, eyeSize);
+                } else if (lastRenderedDirection.x === -1) { // Kiri
+                    ctx.fillRect(px + 6, py + eyeOffset, eyeSize, eyeSize);
+                    ctx.fillRect(px + 6, py + tileSize - eyeOffset - eyeSize, eyeSize, eyeSize);
+                } else if (lastRenderedDirection.y === 1) { // Bawah
+                    ctx.fillRect(px + eyeOffset, py + tileSize - 10, eyeSize, eyeSize);
+                    ctx.fillRect(px + tileSize - eyeOffset - eyeSize, py + tileSize - 10, eyeSize, eyeSize);
+                } else if (lastRenderedDirection.y === -1 || lastRenderedDirection.y === 0) { // Atas atau diam
+                    ctx.fillRect(px + eyeOffset, py + 6, eyeSize, eyeSize);
+                    ctx.fillRect(px + tileSize - eyeOffset - eyeSize, py + 6, eyeSize, eyeSize);
+                }
+            }
+        });
+    }
+
+    // --- KONTROL INPUT ---
+    function setDirection(x, y) {
+        // Cegah ular putar balik 180 derajat seketika
+        if (lastRenderedDirection.x !== 0 && x !== 0) return;
+        if (lastRenderedDirection.y !== 0 && y !== 0) return;
+        
+        inputDirection = { x, y };
+    }
+
+    // Keyboard Listener
+    window.addEventListener('keydown', e => {
+        switch(e.key) {
+            case 'ArrowUp':
+            case 'w':
+            case 'W':
+                setDirection(0, -1);
+                break;
+            case 'ArrowDown':
+            case 's':
+            case 'S':
+                setDirection(0, 1);
+                break;
+            case 'ArrowLeft':
+            case 'a':
+            case 'A':
+                setDirection(-1, 0);
+                break;
+            case 'ArrowRight':
+            case 'd':
+            case 'D':
+                setDirection(1, 0);
+                break;
+        }
+    });
+
+    // Touch / Button Listeners untuk Mobile
+    document.getElementById('btn-up').addEventListener('touchstart', (e) => { e.preventDefault(); setDirection(0, -1); });
+    document.getElementById('btn-down').addEventListener('touchstart', (e) => { e.preventDefault(); setDirection(0, 1); });
+    document.getElementById('btn-left').addEventListener('touchstart', (e) => { e.preventDefault(); setDirection(-1, 0); });
+    document.getElementById('btn-right').addEventListener('touchstart', (e) => { e.preventDefault(); setDirection(1, 0); });
+
+    document.getElementById('btn-up').addEventListener('click', () => setDirection(0, -1));
+    document.getElementById('btn-down').addEventListener('click', () => setDirection(0, 1));
+    document.getElementById('btn-left').addEventListener('click', () => setDirection(-1, 0));
+    document.getElementById('btn-right').addEventListener('click', () => setDirection(1, 0));
+
+    // Jalankan inisialisasi menu saat pertama kali
+    initMenu();
+
+</script>
+</body>
+</html>
